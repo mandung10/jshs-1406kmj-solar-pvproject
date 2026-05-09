@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>태양광 발전량 예측 분석 플랫폼</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&family=Share+Tech+Mono&display=swap');
+
+    :root {
+      --bg: #0a0e1a;
+      --surface: #111827;
+      --surface2: #1a2236;
+      --border: #1e3a5f;
+      --accent: #00d4ff;
+      --accent2: #f59e0b;
+      --text: #e2e8f0;
+      --text-dim: #64748b;
+      --success: #10b981;
+      --danger: #ef4444;
+      --grid-line: rgba(0, 212, 255, 0.08);
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Noto Sans KR', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      background-image:
+        linear-gradient(var(--grid-line) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+      background-size: 40px 40px;
+    }
+
+    header {
+      background: rgba(10, 14, 26, 0.95);
+      border-bottom: 1px solid var(--border);
+      padding: 0 2rem;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      backdrop-filter: blur(10px);
+    }
+
+    .header-inner {
+      max-width: 1400px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      height: 60px;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+
+    .logo-icon {
+      width: 32px;
+      height: 32px;
+      background: linear-gradient(135deg, var(--accent2), var(--accent));
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+    }
+
+    .logo h1 {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: -0.5px;
+    }
+
+    .logo span {
+      font-size: 0.7rem;
+      color: var(--text-dim);
+      font-weight: 300;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-dim);
+      margin-left: auto;
+      animation: none;
+    }
+    .status-dot.live { background: var(--success); animation: pulse 2s infinite; }
+    .status-dot.error { background: var(--danger); }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    #status-label {
+      font-size: 0.75rem;
+      color: var(--text-dim);
+      font-family: 'Share Tech Mono', monospace;
+    }
+
+    /* Alert banner */
+    #alert-banner {
+      display: none;
+      padding: 0.7rem 2rem;
+      font-size: 0.8rem;
+      text-align: center;
+    }
+    #alert-banner.mock { background: rgba(245,158,11,0.15); border-bottom: 1px solid rgba(245,158,11,0.3); color: #fbbf24; }
+    #alert-banner.live { background: rgba(16,185,129,0.15); border-bottom: 1px solid rgba(16,185,129,0.3); color: #34d399; }
+    #alert-banner.api-error { background: rgba(239,68,68,0.1); border-bottom: 1px solid rgba(239,68,68,0.2); color: #fca5a5; }
+
+    main {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 2rem;
+    }
+
+    /* Controls */
+    .controls {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .controls-title {
+      font-size: 0.7rem;
+      font-family: 'Share Tech Mono', monospace;
+      color: var(--accent);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-bottom: 1rem;
+    }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 1rem;
+      align-items: end;
+    }
+
+    .field label {
+      display: block;
+      font-size: 0.75rem;
+      color: var(--text-dim);
+      margin-bottom: 0.4rem;
+    }
+
+    .field input, .field select {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.6rem 0.8rem;
+      color: var(--text);
+      font-size: 0.85rem;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .field input:focus, .field select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(0, 212, 255, 0.1);
+    }
+
+    .field select option { background: var(--surface2); }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #0096b4, var(--accent));
+      color: #0a0e1a;
+      border: none;
+      border-radius: 8px;
+      padding: 0.65rem 1.5rem;
+      font-size: 0.85rem;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      width: 100%;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+    .btn-primary:hover { opacity: 0.9; }
+    .btn-primary:active { transform: scale(0.98); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* Stats */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.2rem;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .stat-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+    }
+    .stat-card:nth-child(1)::before { background: linear-gradient(90deg, var(--accent), transparent); }
+    .stat-card:nth-child(2)::before { background: linear-gradient(90deg, var(--accent2), transparent); }
+    .stat-card:nth-child(3)::before { background: linear-gradient(90deg, var(--success), transparent); }
+    .stat-card:nth-child(4)::before { background: linear-gradient(90deg, #a78bfa, transparent); }
+
+    .stat-label {
+      font-size: 0.7rem;
+      color: var(--text-dim);
+      margin-bottom: 0.4rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    .stat-value {
+      font-size: 1.6rem;
+      font-weight: 700;
+      font-family: 'Share Tech Mono', monospace;
+      color: var(--text);
+      line-height: 1;
+    }
+
+    .stat-unit {
+      font-size: 0.7rem;
+      color: var(--text-dim);
+      margin-top: 0.2rem;
+    }
+
+    /* Charts */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 1.5rem;
+      margin-bottom: 1.5rem;
+    }
+
+    @media (max-width: 900px) {
+      .charts-grid { grid-template-columns: 1fr; }
+    }
+
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.5rem;
+    }
+
+    .chart-title {
+      font-size: 0.7rem;
+      font-family: 'Share Tech Mono', monospace;
+      color: var(--accent);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-bottom: 1rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .chart-title::before {
+      content: '';
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      display: inline-block;
+    }
+
+    .chart-wrap { position: relative; height: 260px; }
+
+    /* Table */
+    .table-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .table-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 1rem;
+    }
+
+    .btn-download {
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.4rem 0.8rem;
+      font-size: 0.75rem;
+      color: var(--text-dim);
+      cursor: pointer;
+      transition: all 0.2s;
+      font-family: inherit;
+    }
+    .btn-download:hover { border-color: var(--accent); color: var(--accent); }
+
+    .table-wrap { overflow-x: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.8rem;
+    }
+
+    thead th {
+      background: var(--surface2);
+      color: var(--text-dim);
+      padding: 0.6rem 0.8rem;
+      text-align: left;
+      font-weight: 500;
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    tbody tr {
+      border-bottom: 1px solid rgba(30, 58, 95, 0.4);
+      transition: background 0.15s;
+    }
+    tbody tr:hover { background: var(--surface2); }
+
+    tbody td {
+      padding: 0.6rem 0.8rem;
+      color: var(--text);
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.78rem;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 0.15rem 0.5rem;
+      border-radius: 4px;
+      font-size: 0.65rem;
+      font-weight: 700;
+    }
+    .badge-live { background: rgba(16,185,129,0.2); color: #34d399; }
+    .badge-mock { background: rgba(245,158,11,0.2); color: #fbbf24; }
+
+    /* Loading */
+    #loading {
+      display: none;
+      text-align: center;
+      padding: 3rem;
+      color: var(--text-dim);
+    }
+
+    .spinner {
+      width: 40px;
+      height: 40px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 1rem;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    #placeholder {
+      text-align: center;
+      padding: 4rem 2rem;
+      color: var(--text-dim);
+    }
+    #placeholder .icon { font-size: 3rem; margin-bottom: 1rem; }
+    #placeholder p { font-size: 0.9rem; }
+
+    .hidden { display: none !important; }
+
+    /* Ranking */
+    .rank-list { list-style: none; }
+    .rank-item {
+      display: flex;
+      align-items: center;
+      gap: 0.8rem;
+      padding: 0.6rem 0;
+      border-bottom: 1px solid rgba(30,58,95,0.4);
+    }
+    .rank-num {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.7rem;
+      color: var(--text-dim);
+      width: 20px;
+    }
+    .rank-name { flex: 1; font-size: 0.82rem; }
+    .rank-bar-wrap {
+      width: 80px;
+      height: 4px;
+      background: var(--surface2);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .rank-bar {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      border-radius: 2px;
+    }
+    .rank-val {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.75rem;
+      color: var(--accent);
+      width: 60px;
+      text-align: right;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <div class="logo">
+      <div class="logo-icon">☀️</div>
+      <div>
+        <h1>SolarCast</h1>
+        <span>태양광 발전량 예측 분석 플랫폼</span>
+      </div>
+    </div>
+    <div id="status-label">대기 중</div>
+    <div class="status-dot" id="status-dot"></div>
+  </div>
+</header>
+
+<div id="alert-banner"></div>
+
+<main>
+  <!-- Controls -->
+  <div class="controls">
+    <div class="controls-title">▶ 조회 조건 설정</div>
+    <div class="controls-grid">
+      <div class="field">
+        <label>조회 날짜</label>
+        <input type="date" id="date-input">
+      </div>
+      <div class="field">
+        <label>지역</label>
+        <select id="region-select">
+          <option value="">전체 지역</option>
+          <option value="서울">서울</option>
+          <option value="경기">경기</option>
+          <option value="인천">인천</option>
+          <option value="강원">강원</option>
+          <option value="충북">충북</option>
+          <option value="충남">충남</option>
+          <option value="전북">전북</option>
+          <option value="전남">전남</option>
+          <option value="경북">경북</option>
+          <option value="경남">경남</option>
+          <option value="부산">부산</option>
+          <option value="제주">제주</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>조회 항목 수</label>
+        <select id="num-select">
+          <option value="24">24건</option>
+          <option value="48">48건</option>
+          <option value="100">100건</option>
+        </select>
+      </div>
+      <div class="field">
+        <button class="btn-primary" id="fetch-btn" onclick="fetchData()">
+          📡 데이터 조회
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading -->
+  <div id="loading">
+    <div class="spinner"></div>
+    <p style="font-family:'Share Tech Mono',monospace;font-size:0.8rem;">API 응답 대기 중...</p>
+  </div>
+
+  <!-- Placeholder -->
+  <div id="placeholder">
+    <div class="icon">🌤️</div>
+    <p>조회 조건을 설정하고 <strong>데이터 조회</strong> 버튼을 누르세요</p>
+    <p style="margin-top:0.5rem;font-size:0.8rem;">공공데이터포털 태양광발전량예측정보 API 연동</p>
+  </div>
+
+  <!-- Results (hidden until data loaded) -->
+  <div id="results" class="hidden">
+    <!-- Stats -->
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">총 예측 발전량</div>
+        <div class="stat-value" id="stat-total">0</div>
+        <div class="stat-unit">kWh</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">평균 발전량</div>
+        <div class="stat-value" id="stat-avg">0</div>
+        <div class="stat-unit">kWh/h</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">최대 발전량</div>
+        <div class="stat-value" id="stat-max">0</div>
+        <div class="stat-unit">kWh</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">데이터 건수</div>
+        <div class="stat-value" id="stat-count">0</div>
+        <div class="stat-unit">건</div>
+      </div>
+    </div>
+
+    <!-- Charts -->
+    <div class="charts-grid">
+      <div class="chart-card">
+        <div class="chart-title">시간대별 발전량 예측</div>
+        <div class="chart-wrap">
+          <canvas id="timeChart"></canvas>
+        </div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">지역별 랭킹</div>
+        <ul class="rank-list" id="rank-list"></ul>
+      </div>
+    </div>
+
+    <!-- Table -->
+    <div class="table-card">
+      <div class="table-header">
+        <div class="chart-title" style="margin-bottom:0">상세 데이터</div>
+        <button class="btn-download" onclick="downloadCSV()">⬇ CSV 다운로드</button>
+      </div>
+      <div class="table-wrap">
+        <table id="data-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>날짜</th>
+              <th>시간</th>
+              <th>지역</th>
+              <th>예측발전량(kWh)</th>
+              <th>일사량(MJ/m²)</th>
+              <th>출처</th>
+            </tr>
+          </thead>
+          <tbody id="table-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+// ────────────────────────────────────────────────
+// 설정
+// ────────────────────────────────────────────────
+const SERVICE_KEY = 'your_api_key_here'; // ← data.go.kr에서 발급받은 키 입력
+// Netlify Function 프록시 URL (같은 도메인이라 CORS 없음)
+const PROXY_URL = '/.netlify/functions/solar-proxy';
+
+let currentData = [];
+let timeChart = null;
+
+// 날짜 기본값 설정 (오늘)
+document.addEventListener('DOMContentLoaded', () => {
+  const today = new Date();
+  const yyyy = today.getFullYear();
+  const mm = String(today.getMonth() + 1).padStart(2, '0');
+  const dd = String(today.getDate()).padStart(2, '0');
+  document.getElementById('date-input').value = `${yyyy}-${mm}-${dd}`;
+});
+
+// ────────────────────────────────────────────────
+// 데이터 조회
+// ────────────────────────────────────────────────
+async function fetchData() {
+  const dateVal = document.getElementById('date-input').value;
+  const region  = document.getElementById('region-select').value;
+  const numOfRows = document.getElementById('num-select').value;
+
+  if (!dateVal) { alert('날짜를 선택해주세요'); return; }
+
+  const baseDate = dateVal.replace(/-/g, '');
+
+  setLoading(true);
+  hideAlert();
+
+  let data = null;
+  let isMock = false;
+
+  // 1) 실제 API 시도
+  try {
+    data = await callAPI(baseDate, region, numOfRows);
+  } catch (e) {
+    console.warn('API 호출 실패, Mock으로 전환:', e.message);
+  }
+
+  // 2) 실패 시 Mock 폴백
+  if (!data || data.length === 0) {
+    data = generateMock(baseDate, region, parseInt(numOfRows));
+    isMock = true;
+  }
+
+  currentData = data;
+  setLoading(false);
+  renderResults(data, isMock);
+}
+
+async function callAPI(baseDate, region, numOfRows) {
+  const params = new URLSearchParams({
+    serviceKey: SERVICE_KEY,
+    numOfRows,
+    pageNo: 1,
+    baseDate,
+    ...(region ? { locgovNm: region } : {})
+  });
+
+  const res = await fetch(`${PROXY_URL}?${params}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+  const text = await res.text();
+
+  // JSON 응답 처리
+  try {
+    const json = JSON.parse(text);
+    if (json.response?.body?.items?.item) {
+      const items = json.response.body.items.item;
+      return Array.isArray(items) ? items : [items];
+    }
+    return [];
+  } catch {}
+
+  // XML 응답 처리
+  const parser = new DOMParser();
+  const xml = parser.parseFromString(text, 'text/xml');
+
+  // 오류 확인
+  const errMsg = xml.querySelector('errMsg')?.textContent;
+  if (errMsg && errMsg !== 'NORMAL SERVICE.') throw new Error(errMsg);
+
+  const resultCode = xml.querySelector('resultCode')?.textContent;
+  if (resultCode && resultCode !== '00') throw new Error(`API 오류 코드: ${resultCode}`);
+
+  const items = xml.querySelectorAll('item');
+  if (!items.length) return [];
+
+  return Array.from(items).map(item => ({
+    baseDate:   item.querySelector('baseDate')?.textContent || baseDate,
+    baseTime:   item.querySelector('baseTime')?.textContent || '0000',
+    locgovNm:   item.querySelector('locgovNm')?.textContent || '전국',
+    prdctnFcstQy: parseFloat(item.querySelector('prdctnFcstQy')?.textContent || 0),
+    insltQy:    parseFloat(item.querySelector('insltQy')?.textContent || 0),
+    source:     'live'
+  }));
+}
+
+// ────────────────────────────────────────────────
+// Mock 데이터 생성 (실제 발전 패턴 반영)
+// ────────────────────────────────────────────────
+const REGION_BASE = {
+  '전국':100,'서울':70,'경기':85,'인천':72,'강원':65,'충북':75,
+  '충남':82,'전북':90,'전남':110,'경북':95,'경남':100,'부산':88,'제주':105
+};
+const HOUR_COEFF = [0,0,0,0,0,0,0.1,0.3,0.6,0.85,0.95,1,0.98,0.9,0.75,0.55,0.3,0.1,0,0,0,0,0,0];
+
+function generateMock(baseDate, region, count) {
+  const regions = region ? [region] : Object.keys(REGION_BASE).filter(r=>r!=='전국');
+  const month = parseInt(baseDate.substring(4,6));
+  const seasonCoeff = [0,0.7,0.8,0.9,1.1,1.2,1.1,1.0,1.1,1.0,0.9,0.8,0.7][month];
+  const result = [];
+
+  for (let i = 0; i < count; i++) {
+    const hour = i % 24;
+    const reg = regions[Math.floor(i / 24) % regions.length];
+    const base = REGION_BASE[reg] || 80;
+    const noise = 0.9 + Math.random() * 0.2;
+    const power = Math.max(0, base * HOUR_COEFF[hour] * seasonCoeff * noise);
+    const solar = Math.max(0, (power / base) * 18 * noise);
+
+    result.push({
+      baseDate,
+      baseTime: String(hour).padStart(2,'0') + '00',
+      locgovNm: reg,
+      prdctnFcstQy: parseFloat(power.toFixed(1)),
+      insltQy: parseFloat(solar.toFixed(2)),
+      source: 'mock'
+    });
+  }
+  return result;
+}
+
+// ────────────────────────────────────────────────
+// 렌더링
+// ────────────────────────────────────────────────
+function renderResults(data, isMock) {
+  // Alert
+  if (isMock) {
+    showAlert('mock',
+      '⚠️ API 연결 실패 — 예측 모델 기반 추정 데이터를 표시합니다. ' +
+      '실데이터를 사용하려면 data.go.kr에서 netlify.app 도메인을 허용 도메인으로 등록하세요.');
+    setStatus('error', 'MOCK DATA');
+  } else {
+    showAlert('live', '✅ 공공데이터포털 API 연결 성공 — 실시간 데이터를 표시합니다.');
+    setStatus('live', 'LIVE');
+  }
+
+  // Stats
+  const values = data.map(d => d.prdctnFcstQy || 0);
+  const total = values.reduce((a,b)=>a+b, 0);
+  const avg = total / (values.length || 1);
+  const max = Math.max(...values);
+  document.getElementById('stat-total').textContent = total.toFixed(0);
+  document.getElementById('stat-avg').textContent   = avg.toFixed(1);
+  document.getElementById('stat-max').textContent   = max.toFixed(1);
+  document.getElementById('stat-count').textContent = data.length;
+
+  // Chart
+  renderTimeChart(data);
+
+  // Ranking
+  renderRanking(data);
+
+  // Table
+  renderTable(data, isMock);
+
+  document.getElementById('results').classList.remove('hidden');
+  document.getElementById('placeholder').classList.add('hidden');
+}
+
+function renderTimeChart(data) {
+  // 시간대별 평균
+  const byHour = {};
+  data.forEach(d => {
+    const h = parseInt(d.baseTime?.substring(0,2) || 0);
+    if (!byHour[h]) byHour[h] = [];
+    byHour[h].push(d.prdctnFcstQy || 0);
+  });
+  const hours = Array.from({length:24},(_,i)=>i);
+  const avgs  = hours.map(h => byHour[h] ? byHour[h].reduce((a,b)=>a+b)/byHour[h].length : 0);
+
+  if (timeChart) timeChart.destroy();
+  const ctx = document.getElementById('timeChart').getContext('2d');
+
+  const gradient = ctx.createLinearGradient(0, 0, 0, 260);
+  gradient.addColorStop(0, 'rgba(0,212,255,0.3)');
+  gradient.addColorStop(1, 'rgba(0,212,255,0)');
+
+  timeChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: hours.map(h => `${String(h).padStart(2,'0')}:00`),
+      datasets: [{
+        label: '평균 발전량(kWh)',
+        data: avgs,
+        borderColor: '#00d4ff',
+        backgroundColor: gradient,
+        borderWidth: 2,
+        pointRadius: 3,
+        pointBackgroundColor: '#00d4ff',
+        fill: true,
+        tension: 0.4
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: {
+          ticks: { color: '#64748b', font: {size:10}, maxTicksLimit: 8 },
+          grid: { color: 'rgba(30,58,95,0.4)' }
+        },
+        y: {
+          ticks: { color: '#64748b', font: {size:10} },
+          grid: { color: 'rgba(30,58,95,0.4)' }
+        }
+      }
+    }
+  });
+}
+
+function renderRanking(data) {
+  const byRegion = {};
+  data.forEach(d => {
+    const r = d.locgovNm || '기타';
+    if (!byRegion[r]) byRegion[r] = 0;
+    byRegion[r] += (d.prdctnFcstQy || 0);
+  });
+  const sorted = Object.entries(byRegion).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  const maxVal = sorted[0]?.[1] || 1;
+
+  const ul = document.getElementById('rank-list');
+  ul.innerHTML = sorted.map(([name, val], i) => `
+    <li class="rank-item">
+      <span class="rank-num">${i+1}</span>
+      <span class="rank-name">${name}</span>
+      <div class="rank-bar-wrap"><div class="rank-bar" style="width:${(val/maxVal*100).toFixed(0)}%"></div></div>
+      <span class="rank-val">${val.toFixed(0)}</span>
+    </li>
+  `).join('');
+}
+
+function renderTable(data, isMock) {
+  const tbody = document.getElementById('table-body');
+  tbody.innerHTML = data.map((d, i) => `
+    <tr>
+      <td>${i+1}</td>
+      <td>${formatDate(d.baseDate)}</td>
+      <td>${formatTime(d.baseTime)}</td>
+      <td>${d.locgovNm || '-'}</td>
+      <td>${(d.prdctnFcstQy || 0).toFixed(1)}</td>
+      <td>${(d.insltQy || 0).toFixed(2)}</td>
+      <td><span class="badge ${d.source==='live'?'badge-live':'badge-mock'}">${d.source==='live'?'실데이터':'추정값'}</span></td>
+    </tr>
+  `).join('');
+}
+
+// ────────────────────────────────────────────────
+// CSV 다운로드
+// ────────────────────────────────────────────────
+function downloadCSV() {
+  if (!currentData.length) return;
+  const header = ['번호','날짜','시간','지역','예측발전량(kWh)','일사량(MJ/m²)','출처'];
+  const rows = currentData.map((d,i) => [
+    i+1, formatDate(d.baseDate), formatTime(d.baseTime),
+    d.locgovNm, (d.prdctnFcstQy||0).toFixed(1),
+    (d.insltQy||0).toFixed(2),
+    d.source==='live'?'실데이터':'추정값'
+  ]);
+
+  const csv = '\uFEFF' + [header, ...rows].map(r=>r.join(',')).join('\n');
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `solar_data_${document.getElementById('date-input').value}.csv`;
+  a.click();
+}
+
+// ────────────────────────────────────────────────
+// 유틸
+// ────────────────────────────────────────────────
+function formatDate(s) {
+  if (!s || s.length < 8) return s || '-';
+  return `${s.substring(0,4)}-${s.substring(4,6)}-${s.substring(6,8)}`;
+}
+function formatTime(s) {
+  if (!s) return '-';
+  return `${s.substring(0,2)}:${s.substring(2,4) || '00'}`;
+}
+
+function setLoading(on) {
+  document.getElementById('loading').style.display   = on ? 'block' : 'none';
+  document.getElementById('fetch-btn').disabled = on;
+  if (on) {
+    document.getElementById('results').classList.add('hidden');
+    document.getElementById('placeholder').classList.add('hidden');
+  }
+}
+
+function setStatus(type, label) {
+  const dot   = document.getElementById('status-dot');
+  const lbl   = document.getElementById('status-label');
+  dot.className = 'status-dot ' + type;
+  lbl.textContent = label;
+}
+
+function showAlert(type, msg) {
+  const banner = document.getElementById('alert-banner');
+  banner.className = type;
+  banner.textContent = msg;
+  banner.style.display = 'block';
+}
+function hideAlert() {
+  document.getElementById('alert-banner').style.display = 'none';
+}
+</script>
+</body>
+</html>
